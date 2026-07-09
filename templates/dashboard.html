@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="dashboard-header">
+    <h1>Mumbai University Results Pulse</h1>
+    <p>Real-time analytics engine parsing messy university tabular indexes into clean, functional telemetry.</p>
+</div>
+
+<div class="analytics-row" id="analytics-board">
+    <div class="mini-card glass tech-glow">
+        <span class="stat-label"><i class="fa-solid fa-microchip"></i> Technology</span>
+        <span class="stat-value" id="count-tech">0</span>
+    </div>
+    <div class="mini-card glass sci-glow">
+        <span class="stat-label"><i class="fa-solid fa-flask"></i> Science</span>
+        <span class="stat-value" id="count-sci">0</span>
+    </div>
+    <div class="mini-card glass comm-glow">
+        <span class="stat-label"><i class="fa-solid fa-chart-pie"></i> Commerce</span>
+        <span class="stat-value" id="count-comm">0</span>
+    </div>
+    <div class="mini-card glass arts-glow">
+        <span class="stat-label"><i class="fa-solid fa-masks-theater"></i> Humanities</span>
+        <span class="stat-value" id="count-arts">0</span>
+    </div>
+</div>
+
+<div class="control-panel glass">
+    <div class="search-box">
+        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+        <input type="text" id="search-input" placeholder="Search degree, branch, or system keywords...">
+    </div>
+    
+    <div class="filter-group">
+        <span class="filter-label">Faculty:</span>
+        <div class="filter-pills" id="faculty-filters">
+            <button class="pill active" data-filter="all">All</button>
+            <button class="pill" data-filter="Technology">Technology</button>
+            <button class="pill" data-filter="Science">Science</button>
+            <button class="pill" data-filter="Commerce">Commerce</button>
+            <button class="pill" data-filter="Arts">Arts</button>
+        </div>
+    </div>
+
+    <div class="filter-group">
+        <span class="filter-label">Type:</span>
+        <div class="filter-pills" id="type-filters">
+            <button class="pill active" data-filter="all">All</button>
+            <button class="pill" data-filter="Regular">Regular</button>
+            <button class="pill" data-filter="Revaluation">Revaluation</button>
+            <button class="pill" data-filter="KT/Repeater">KT/Repeater</button>
+        </div>
+    </div>
+</div>
+
+<div class="results-grid" id="results-grid">
+    {% for item in data %}
+    <div class="result-card glass" 
+         data-faculty="{{ item.faculty }}" 
+         data-type="{{ item.type }}"
+         data-title="{{ item.title | lower }}">
+        
+        <div class="card-badges">
+            <span class="badge faculty-badge {{ item.faculty | lower }}">{{ item.faculty }}</span>
+            <span class="badge semester-badge"><i class="fa-solid fa-graduation-cap"></i> {{ item.semester }}</span>
+        </div>
+
+        <h3 class="card-title">{{ item.title }}</h3>
+
+        <div class="card-footer">
+            <span class="badge type-badge">{{ item.type }}</span>
+            <a href="{{ item.url }}" target="_blank" class="btn-action view-btn {{ item.faculty | lower }}">
+                View Result <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            </a>
+        </div>
+    </div>
+    {% else %}
+    <div class="no-results glass">
+        <i class="fa-solid fa-circle-exclamation text-muted"></i>
+        <p>No telemetry available or active pipeline failure.</p>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}
