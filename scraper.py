@@ -1,13 +1,32 @@
 import re
 import requests
+import logging
 from bs4 import BeautifulSoup
+from urllib.parse import urlparse
+
+# SECURITY FIX 4: Centralized Application Logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+ALLOWED_DOMAINS = ['www.mumresults.in', 'mumresults.in']
 
 def clean_text(text):
-    """Remove extra spaces, tabs, and newlines."""
     return " ".join(text.split()) if text else ""
 
+def is_safe_redirect(url):
+    """
+    SECURITY FIX 2: OPEN REDIRECTION PROTECTION
+    Ensures parsed result links haven't been tampered with to point elsewhere.
+    """
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme not in ['http', 'https']:
+            return False
+        return parsed.netloc in ALLOWED_DOMAINS
+    except Exception:
+        return False
+
 def infer_faculty(title):
-    """Infer the faculty based on keywords found in the exam title."""
     t = title.upper()
     if any(k in t for k in ["B.E", "ENGINEERING", "MCA", "B.TECH", "M.E", "ARCHITECTURE"]):
         return "Technology"
@@ -17,19 +36,16 @@ def infer_faculty(title):
         return "Commerce"
     if any(k in t for k in ["B.A", "M.A", "ARTS", "HUMANITIES", "LL.B", "LAW", "B.ED"]):
         return "Arts"
-    return "Arts"  # Catch-all default
+    return "Arts"
 
 def parse_semester(title):
-    """Extract semester (Roman, numeric, or words) using regex."""
     t = title.upper()
-    # Match patterns like SEM-V, SEMESTER VI, SEM III, SEMESTER 3, SEM. I
     match = re.search(r'SEM(?:ESTER)?[\.\s-]*([IVXLCDM\d]+)', t)
     if match:
         return f"Sem {match.group(1)}"
     return "N/A"
 
 def parse_exam_type(title):
-    """Categorize exam into Regular, Revaluation, or KT/Repeater."""
     t = title.upper()
     if "REVALUATION" in t:
         return "Revaluation"
@@ -38,34 +54,35 @@ def parse_exam_type(title):
     return "Regular"
 
 def fetch_mu_results():
-    """Scrapes and parses results from mumresults.in with error handling."""
     url = "https://www.mumresults.in/"
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     }
     
     results = []
     
     try:
-        # 5-second timeout to prevent stalling the app
         response = requests.get(url, headers=headers, timeout=5)
         response.raise_for_status()
-        soup = BeautifulSoup(response.text, 'lxml')
         
-        # Target anchors or table links containing results
+        # SECURITY FIX 1: HTML.PARSER (Mitigates XXE & Parser DoS risks of lxml)
+        soup = BeautifulSoup(response.text, 'html.parser')
         links = soup.find_all('a', href=True)
         
         for idx, link in enumerate(links):
             href = link['href']
-            # Target relative or specific target links from MU results site
             if "javascript" in href.lower() or not href.strip():
                 continue
                 
-            # Normalize absolute URL
             full_url = href if href.startswith('http') else f"https://www.mumresults.in/{href.lstrip('/')}"
+            
+            # Reject suspicious external links embedded in the page
+            if not is_safe_redirect(full_url):
+                logger.warning(f"Blocked suspicious redirect URL parsed from page: {full_url}")
+                continue
+
             raw_title = clean_text(link.get_text())
             
-            # Filter out generic structural links (like Home, Contact Us, etc.)
             if len(raw_title) < 10 or any(k in raw_title.upper() for k in ["HOME", "CONTACT", "BACK", "MUMBAI UNIVERSITY"]):
                 continue
                 
@@ -83,8 +100,7 @@ def fetch_mu_results():
             })
             
     except Exception as e:
-        print(f"Scraping error: {e}. Injecting high-fidelity mock data fallback.")
-        # Fallback Mock Data for stable development/offline testing
+        logger.error(f"Scraping error: {e}. Injecting high-fidelity mock data fallback.", exc_info=True)
         mock_data = [
             {"id": 1, "title": "B.Sc. (INFORMATION TECHNOLOGY) (SEM-V) (CHOICE BASED) (REVALUATION)", "url": "#", "faculty": "Science", "semester": "Sem V", "type": "Revaluation"},
             {"id": 2, "title": "B.E. (COMPUTER ENGINEERING) (SEM-VII) (CBCGS) (REGULAR)", "url": "#", "faculty": "Technology", "semester": "Sem VII", "type": "Regular"},

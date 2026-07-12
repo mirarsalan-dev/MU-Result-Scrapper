@@ -2,18 +2,16 @@ import pdfplumber
 import requests
 import io
 import re
+import logging
 from urllib.parse import urlparse
 
-# Define explicit engineering constraints for the incoming payload
-MAX_FILE_SIZE = 15 * 1024 * 1024  # Hard-cap at 15 MB
+# Configure logger for this module
+logger = logging.getLogger(__name__)
+
+MAX_FILE_SIZE = 15 * 1024 * 1024
 ALLOWED_DOMAINS = ['www.mumresults.in', 'mumresults.in']
 
 def is_safe_url(url):
-    """
-    SECURITY FIX 2: SSRF PROTECTOR
-    Validates that the incoming URL target explicitly belongs to the 
-    trusted university domain matrix and uses secure protocol schemes.
-    """
     try:
         parsed = urlparse(url)
         if parsed.scheme != 'https':
@@ -23,19 +21,13 @@ def is_safe_url(url):
         return False
 
 def safely_download_pdf(url):
-    """
-    SECURITY FIX 3: MEMORY EXHAUSTION DOS PROTECTOR
-    Streams down data chunk by chunk and validates constraints prior to 
-    allocating byte array pipelines inside system RAM.
-    """
     if not is_safe_url(url):
         raise ValueError("SSRF Alert: Target domain is not permitted.")
 
-    print(f"Downloading audited PDF stream from {url}...")
+    logger.info(f"Downloading audited PDF stream from {url}...")
     response = requests.get(url, stream=True, timeout=10)
     response.raise_for_status()
 
-    # Early check on headers if present
     content_length = response.headers.get('Content-Length')
     if content_length and int(content_length) > MAX_FILE_SIZE:
         raise ValueError("Target document payload exceeds maximum processing size limits.")
@@ -51,12 +43,7 @@ def safely_download_pdf(url):
 
 
 def analyze_pdf_bloodbath(pdf_url):
-    """
-    Downloads the PDF in-memory securely and scans for Pass/Fail keywords
-    to generate the 'Bloodbath Meter' statistics.
-    """
     try:
-        # Load PDF using our hardened streaming handler
         pdf_stream = safely_download_pdf(pdf_url)
         
         total_students = 0
@@ -99,15 +86,11 @@ def analyze_pdf_bloodbath(pdf_url):
         }
         
     except Exception as e:
-        print(f"PDF Engine Error: {e}")
-        return {"status": "error", "message": str(e)}
+        logger.error(f"PDF Engine Error during bloodbath analysis: {e}", exc_info=True)
+        return {"status": "error", "message": "An internal processing error occurred."}
 
 def extract_seat_result(pdf_url, seat_number):
-    """
-    Scans the entire PDF for a specific Seat Number and returns that exact row.
-    """
     try:
-        # Load PDF using our hardened streaming handler
         pdf_stream = safely_download_pdf(pdf_url)
         
         with pdfplumber.open(pdf_stream) as pdf:
@@ -123,4 +106,5 @@ def extract_seat_result(pdf_url, seat_number):
                         
         return {"status": "not_found", "message": "Seat number missing from gazette."}
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        logger.error(f"PDF Engine Error during seat extraction: {e}", exc_info=True)
+        return {"status": "error", "message": "An internal processing error occurred."}
